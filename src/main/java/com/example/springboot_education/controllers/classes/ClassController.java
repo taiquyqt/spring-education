@@ -2,9 +2,7 @@ package com.example.springboot_education.controllers.classes;
 
 import lombok.RequiredArgsConstructor;
 
-import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
-// import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import com.example.springboot_education.dtos.classDTOs.ClassResponseDTO;

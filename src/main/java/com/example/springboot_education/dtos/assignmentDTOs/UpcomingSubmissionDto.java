@@ -3,7 +3,6 @@ package com.example.springboot_education.dtos.assignmentDTOs;
 import lombok.*;
 
 import java.time.LocalDateTime;
-import java.util.Date;
 
 @Data
 @NoArgsConstructor

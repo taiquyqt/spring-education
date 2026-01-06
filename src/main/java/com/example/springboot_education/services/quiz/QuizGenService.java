@@ -1,4 +1,3 @@
-// src/main/java/.../services/quiz/QuizGenService.java
 package com.example.springboot_education.services.quiz;
 
 import com.example.springboot_education.dtos.quiz.AiQuizSettings;
@@ -26,51 +25,42 @@ public class QuizGenService {
         this.client = client;
     }
 
-
     public String generateQuizJson(String extractedText,
                                    String effectivePrompt,
                                    int numQuestions,
                                    AiQuizSettings settings) {
 
+        // --- (Giữ nguyên phần cấu hình Schema & System Instruction như cũ) ---
         String systemInstruction =
-                "Bạn là trợ giảng nghiêm túc. Chỉ dựa vào nội dung tài liệu để tạo câu hỏi trắc nghiệm."
-                        + " Mỗi câu có 4 phương án (A–D) và duy nhất 1 đáp án đúng."
-                        + " Trả JSON đúng schema, không thêm text ngoài JSON."
-                        + " Lưu ý: options là object gồm {id, optionLabel, optionText}; id có thể null; optionLabel ∈ {A,B,C,D}.";
+                "Bạn là một chuyên gia soạn đề thi trắc nghiệm chính xác và kỷ luật."
+                        + " NHIỆM VỤ: Tạo danh sách câu hỏi trắc nghiệm dựa trên văn bản được cung cấp."
+                        + " YÊU CẦU TUYỆT ĐỐI: "
+                        + " 1. Phải tạo CHÍNH XÁC số lượng câu hỏi được yêu cầu (không được thiếu dù chỉ 1 câu)."
+                        + " 2. Mỗi câu có 4 phương án (A, B, C, D) và 1 đáp án đúng."
+                        + " 3. Trả về định dạng JSON chuẩn.";
 
-        // --- NEW: schema cho OptionDTO ---
         Schema optionSchema = Schema.builder()
                 .type(Type.Known.OBJECT)
                 .properties(Map.of(
-                        "id", Schema.builder().type(Type.Known.INTEGER).build(), // optional
-                        "optionLabel", Schema.builder().type(Type.Known.STRING)
-                                .enum_(List.of("A","B","C","D")).build(),
+                        "id", Schema.builder().type(Type.Known.INTEGER).build(),
+                        "optionLabel", Schema.builder().type(Type.Known.STRING).enum_(List.of("A","B","C","D")).build(),
                         "optionText", Schema.builder().type(Type.Known.STRING).build()
                 ))
-                .required(List.of("optionLabel","optionText")) // id không bắt buộc
-                .propertyOrdering(List.of("id","optionLabel","optionText"))
+                .required(List.of("optionLabel","optionText"))
                 .build();
 
-        // --- UPDATE: schema cho question, options = array<object> ---
         Schema questionSchema = Schema.builder()
                 .type(Type.Known.OBJECT)
                 .properties(Map.of(
                         "questionText", Schema.builder().type(Type.Known.STRING).build(),
-                        "options", Schema.builder().type(Type.Known.ARRAY)
-                                .minItems(2L).maxItems(4L) // TRUE_FALSE chỉ cần 2, MCQ thì 4
-                                .items(optionSchema)
-                                .build(),
-                        "correctIndex", Schema.builder().type(Type.Known.INTEGER)
-                                .minimum(0.0).maximum(3.0).build(),
+                        "options", Schema.builder().type(Type.Known.ARRAY).items(optionSchema).build(),
+                        "correctIndex", Schema.builder().type(Type.Known.INTEGER).build(),
                         "explanation", Schema.builder().type(Type.Known.STRING).build(),
                         "topic", Schema.builder().type(Type.Known.STRING).build(),
-                        "difficulty", Schema.builder().type(Type.Known.STRING)
-                                .enum_(List.of("easy","medium","hard")).build(),
-                        "questionType", Schema.builder().type(Type.Known.STRING)
-                                .enum_(List.of("ONE_CHOICE","MULTI_CHOICE","TRUE_FALSE","FILL_BLANK")).build()
+                        "difficulty", Schema.builder().type(Type.Known.STRING).enum_(List.of("easy","medium","hard")).build(),
+                        "questionType", Schema.builder().type(Type.Known.STRING).enum_(List.of("ONE_CHOICE","MULTI_CHOICE","TRUE_FALSE","FILL_BLANK")).build()
                 ))
                 .required(List.of("questionText","options","correctIndex","questionType"))
-                .propertyOrdering(List.of("questionText","options","correctIndex","explanation","topic","difficulty","questionType"))
                 .build();
 
         Schema quizSchema = Schema.builder()
@@ -80,45 +70,75 @@ public class QuizGenService {
                         "questions", Schema.builder().type(Type.Known.ARRAY).items(questionSchema).build()
                 ))
                 .required(List.of("quizTitle","questions"))
-                .propertyOrdering(List.of("quizTitle","questions"))
                 .build();
 
-        float temperature = 0.2f, topK = 40f, topP = 0.9f;
-        if (settings != null && settings.getAiLevel() != null) {
-            switch (settings.getAiLevel().toLowerCase()) {
-                case "strict" -> { temperature = 0.1f; topK = 30f; topP = 0.8f; }
-                case "creative" -> { temperature = 0.6f; topK = 50f; topP = 0.95f; }
-                default -> {}
-            }
+        float temperature = 0.2f;
+        if (settings != null && "creative".equalsIgnoreCase(settings.getAiLevel())) {
+            temperature = 0.5f;
         }
 
         GenerateContentConfig config = GenerateContentConfig.builder()
-                .systemInstruction(
-                        Content.builder()
-                                .role("system")
-                                .parts(List.of(Part.builder().text(systemInstruction).build()))
-                                .build()
-                )
+                .systemInstruction(Content.builder()
+                        .role("system")
+                        .parts(List.of(Part.builder().text(systemInstruction).build()))
+                        .build())
                 .responseMimeType("application/json")
                 .responseSchema(quizSchema)
                 .temperature(temperature)
-                .topK(topK)
-                .topP(topP)
+                .topK(40f)
+                .topP(0.95f)
+                .maxOutputTokens(8192)
                 .build();
 
         String prompt = """
-        [YÊU CẦU TỪ UI]
+        [YÊU CẦU QUAN TRỌNG]
+        Hãy tạo chính xác %d câu hỏi trắc nghiệm (Bắt buộc phải đủ %d câu).
+        Nếu tài liệu không đủ dài, hãy chia nhỏ ý để đạt đủ số lượng.
+        
+        [CHỦ ĐỀ/YÊU CẦU]
         %s
-        Số câu cần tạo: %d.
 
-        [VĂN BẢN TỪ FILE]
+        [NỘI DUNG TÀI LIỆU]
         %s
+        """.formatted(numQuestions, numQuestions, effectivePrompt, extractedText);
 
-        [ĐỊNH DẠNG OPTIONS]
-        Mỗi options[i] là object: { "id": null hoặc số, "optionLabel": "A|B|C|D", "optionText": "..."}.
-        """.formatted(effectivePrompt, numQuestions, extractedText);
+        // 🔥 PHẦN SỬA ĐỔI QUAN TRỌNG NHẤT: SMART RETRY LOGIC 🔥
+        int maxRetries = 3; // Tăng số lần thử lại lên 3
+        int attempt = 0;
 
-        GenerateContentResponse resp = client.models.generateContent(model, prompt, config);
-        return resp.text();
+        while (attempt <= maxRetries) {
+            try {
+                System.out.println("🤖 Đang gọi AI (Lần thử " + (attempt + 1) + ")...");
+                GenerateContentResponse resp = client.models.generateContent(model, prompt, config);
+                return resp.text();
+
+            } catch (Exception e) {
+                String errorMsg = e.getMessage();
+                System.err.println("⚠️ Lỗi gọi AI: " + errorMsg);
+
+                // Kiểm tra xem có phải lỗi 429 (Quota) không
+                if (errorMsg != null && errorMsg.contains("429")) {
+                    attempt++;
+                    
+                    // Chiến thuật Backoff: Đợi càng lúc càng lâu
+                    // Lần 1: 20s, Lần 2: 40s, Lần 3: 60s...
+                    long waitTime = 20000L * attempt; 
+                    
+                    if (attempt > maxRetries) {
+                        System.err.println("❌ Đã thử quá số lần cho phép. Bỏ cuộc.");
+                        throw new RuntimeException("AI quá tải, vui lòng thử lại sau vài phút.");
+                    }
+
+                    System.out.println("⏳ Hết quota (429). Hệ thống sẽ đợi " + (waitTime/1000) + " giây rồi thử lại...");
+                    try {
+                        Thread.sleep(waitTime); 
+                    } catch (InterruptedException ignored) {}
+                } else {
+                    // Nếu lỗi khác (không phải 429) thì throw luôn, không retry
+                    throw e; 
+                }
+            }
+        }
+        return "{}";
     }
 }

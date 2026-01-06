@@ -4,7 +4,6 @@ import com.example.springboot_education.entities.Submission;
 import lombok.*;
 
 import java.math.BigDecimal;
-import java.sql.Timestamp;
 import java.time.LocalDateTime;
 
 @Getter

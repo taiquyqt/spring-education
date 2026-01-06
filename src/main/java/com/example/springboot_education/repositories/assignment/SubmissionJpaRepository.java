@@ -2,7 +2,6 @@ package com.example.springboot_education.repositories.assignment;
 
 import com.example.springboot_education.dtos.gradeDTOs.GradeBase.BaseScoreStatsDTO;
 import com.example.springboot_education.dtos.gradeDTOs.GradeBase.WeightedScorePerClassDTO;
-import com.example.springboot_education.dtos.submissionDTOs.SubmissionResponseDto;
 import com.example.springboot_education.entities.Submission;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;

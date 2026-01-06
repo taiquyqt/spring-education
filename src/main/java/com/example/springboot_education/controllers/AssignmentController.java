@@ -1,34 +1,31 @@
 package com.example.springboot_education.controllers;
 
-import com.example.springboot_education.dtos.assignmentDTOs.AssignmentResponseDto;
-import com.example.springboot_education.dtos.assignmentDTOs.CreateAssignmentRequestDto;
-import com.example.springboot_education.dtos.assignmentDTOs.UpdateAssignmentRequestDto;
-import com.example.springboot_education.dtos.materialDTOs.DownloadFileDTO;
-import com.example.springboot_education.entities.Assignment;
-import com.example.springboot_education.exceptions.EntityNotFoundException;
-import com.example.springboot_education.services.assignment.AssignmentService;
-import jakarta.validation.Valid;
-import org.springframework.core.io.Resource;
-import org.springframework.core.io.UrlResource;
-import org.springframework.format.annotation.DateTimeFormat;
-import org.springframework.http.HttpHeaders;
+import java.io.IOException;
+import java.net.URI;
+import java.util.List;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.ModelAttribute;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.io.FileNotFoundException;
-import java.io.IOException;
-import java.math.BigDecimal;
-import java.net.URI;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.time.LocalDateTime;
-import java.util.List;
+import com.example.springboot_education.dtos.assignmentDTOs.AssignmentResponseDto;
+import com.example.springboot_education.dtos.assignmentDTOs.CreateAssignmentRequestDto;
+import com.example.springboot_education.dtos.assignmentDTOs.UpdateAssignmentRequestDto;
+import com.example.springboot_education.entities.Assignment;
+import com.example.springboot_education.exceptions.EntityNotFoundException;
+import com.example.springboot_education.services.assignment.AssignmentService;
+
+import jakarta.validation.Valid;
 
 @RestController
 @RequestMapping("/api/assignments")

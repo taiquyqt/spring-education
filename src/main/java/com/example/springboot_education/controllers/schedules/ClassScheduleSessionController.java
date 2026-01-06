@@ -1,9 +1,7 @@
 package com.example.springboot_education.controllers.schedules;
 import java.util.List;
 
-
 import org.springframework.http.ResponseEntity;
-
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -16,11 +14,9 @@ import com.example.springboot_education.dtos.classschedules.ClassScheduleSession
 import com.example.springboot_education.dtos.classschedules.ClassScheduleSessionResponseDTO;
 import com.example.springboot_education.dtos.classschedules.SessionLocationUpdateDTO;
 import com.example.springboot_education.dtos.classschedules.SessionStatusUpdateDTO;
-import com.example.springboot_education.entities.ClassScheduleSession;
 import com.example.springboot_education.services.schedules.ClassScheduleSessionService;
 
 import lombok.RequiredArgsConstructor;
-import org.springframework.web.bind.annotation.RequestParam;
 
 
 
