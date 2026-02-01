@@ -194,7 +194,7 @@ public class ClassUserService {
                     .filter(a -> a.getStatus() == Attendance.AttendanceStatus.EXCUSED)
                     .count();
 
-            // Ví dụ công thức: điểm = 10 - 0.5 * vắng - 0.25 * vắng phép
+            // Ví dụ công thức: 10 - (số buổi vắng * 1 điểm) - (số buổi phép * 0.5 điểm)
             double score = 10 - (absentCount * 1) - (excusedCount * 0.5);
             score = Math.max(score, 0);
 

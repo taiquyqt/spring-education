@@ -111,7 +111,7 @@ public class GradeStatsServiceImpl implements GradeStatsService {
     public List<BaseScoreStatsDTO> getOverallAverageByClass(Integer classId) {
         return List.of();
     }
-
+//  ---------------- Weighted Score Calculation ----------------
     @Override
     public List<WeightedScorePerClassDTO> getWeightedAveragePerClassByStudent(Integer studentId) {
         List<WeightedScorePerClassDTO> quizList = quizRepo.findQuizAvgByClassAndStudent(studentId);
@@ -141,7 +141,7 @@ public class GradeStatsServiceImpl implements GradeStatsService {
             Double quizAvg = quiz != null ? quiz.getQuizAvg() : null;
             Double assignAvg = ass != null ? ass.getAssignmentAvg() : null;
             Double attendanceAvg = att != null ? att.getAttendanceScore() : null;
-
+            //  Trọng số mỗi phần
             double quizPart = quizAvg != null ? quizAvg * 0.5 : 10.0 * 0.5;
             double assignPart = assignAvg != null ? assignAvg * 0.4 : 10.0 * 0.4;
             double attendancePart = attendanceAvg != null ? attendanceAvg * 0.1 : 0;

@@ -172,7 +172,7 @@ public class DocumentService {
                                         .enum_(List.of("ONE_CHOICE","MULTI_CHOICE","TRUE_FALSE","FILL_BLANK")).build(),
                                 "questionText",  Schema.builder().type(Type.Known.STRING).build(),
                                 "score",         Schema.builder().type(Type.Known.NUMBER).default_(1).build(),
-                                "correctOption", Schema.builder().type(Type.Known.STRING).nullable(true).build(),
+                                "correctOptions", Schema.builder().type(Type.Known.STRING).nullable(true).build(),
                                 "options",       Schema.builder().type(Type.Known.ARRAY).items(optionSchema).build(),
                                 "correctAnswerTexts", Schema.builder().type(Type.Known.ARRAY)
                                         .items(Schema.builder().type(Type.Known.STRING).build()).nullable(true).build(),
@@ -183,7 +183,7 @@ public class DocumentService {
                         .required(List.of("questionType","questionText","options"))
                         .propertyOrdering(List.of(
                                 "questionType","questionText","score","options",
-                                "correctOption","correctAnswerTexts","correctAnswerRegex",
+                                "correctOptions","correctAnswerTexts","correctAnswerRegex",
                                 "caseSensitive","trimWhitespace"
                         ))
                         .build();

@@ -23,9 +23,9 @@ public class AssignmentReportScheduler {
     private final ClassesJpaRepository classRepo;
     private final EmailService emailService;
 
-    // chạy lúc ?h? mỗi ngày
+    // chạy lúc 19h00 mỗi ngày
     @Transactional
-    @Scheduled(cron = "0 00 09 * * *")
+    @Scheduled(cron = "0 00 19 * * *")
     // @Scheduled(fixedRate = 60000) chạy 1 lần mỗi 1 phút
     public void sendDailyAssignmentReports() {
         log.info("🔔 Bắt đầu job gửi báo cáo bài tập hết hạn...");

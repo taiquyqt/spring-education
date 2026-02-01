@@ -1,17 +1,23 @@
 package com.example.springboot_education.controllers.quiz;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+
 import com.example.springboot_education.dtos.quiz.AiQuizSettings;
-import com.example.springboot_education.services.quiz.FileParseService;
+import com.example.springboot_education.services.quiz.FileParseService;//Thư viện đọc file
 import com.example.springboot_education.services.quiz.QuizGenService;
 import com.example.springboot_education.untils.TextChunker;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import org.springframework.http.MediaType;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
-
-import java.util.*;
 
 @RestController
 @RequestMapping("/api/ai/quiz")
@@ -21,7 +27,7 @@ public class QuizGenController {
     private final QuizGenService quizGenService;
     private final ObjectMapper om = new ObjectMapper();
 
-    // 🔥 CẤU HÌNH: Giới hạn an toàn, không bao giờ yêu cầu AI quá 10 câu/lần
+    // Giới hạn 10 câu mỗi lần gọi để AI hoạt động chính xác nhất
     private static final int MAX_QUESTIONS_PER_BATCH = 10;
 
     public QuizGenController(FileParseService fileParseService, QuizGenService quizGenService) {
@@ -35,12 +41,12 @@ public class QuizGenController {
             @RequestPart("settings") AiQuizSettings settings
     ) {
         try {
-            // 1. Lấy số lượng câu hỏi mong muốn
+            // 1. Cấu hình số lượng câu hỏi
             int numQuestions = settings.getNumQuestions() != null ? settings.getNumQuestions() : 10;
             if (numQuestions < 1) numQuestions = 1;
-            if (numQuestions > 100) numQuestions = 100; // Hard limit
+            if (numQuestions > 100) numQuestions = 100;
 
-            // 2. Parse file & chia chunk văn bản (nếu file quá dài)
+            // 2. Xử lý văn bản từ file [cite: 5, 80]
             String text = fileParseService.parseToPlainText(file);
             List<String> textChunks = TextChunker.splitBySize(text, 12000);
             if (textChunks.isEmpty()) textChunks = List.of(text);
@@ -50,61 +56,67 @@ public class QuizGenController {
             String quizTitle = (settings.getQuizTitle() != null && !settings.getQuizTitle().isBlank())
                     ? settings.getQuizTitle() : "Generated Quiz";
 
-            // 3. 🔥 LẬP KẾ HOẠCH BATCHING (Thay đổi quan trọng nhất)
-            // Thay vì loop qua textChunks, ta loop qua danh sách các việc cần làm (batches)
+            // 3. Lập kế hoạch chia nhỏ các đợt gọi (Batches)
             List<BatchRequest> batches = planBatches(textChunks, numQuestions);
+            System.out.println("🚀 Tổng kế hoạch: " + batches.size() + " batches cho " + numQuestions + " câu hỏi.");
 
-            System.out.println("🚀 Bắt đầu tạo " + numQuestions + " câu hỏi qua " + batches.size() + " lần gọi API.");
-
+            // 4. Vòng lặp thực thi tuần tự (Sequential Processing)
             for (int i = 0; i < batches.size(); i++) {
                 BatchRequest batch = batches.get(i);
-                try {
-                    // Nếu không phải batch đầu tiên, nghỉ 5s để hồi mana cho Google
-                    // LOGIC MỚI: Chỉ ngủ khi i > 0 (tức là từ lần gọi thứ 2 trở đi)
-                    if (i > 0) {
-                        System.out.println("zzZ Đang nghỉ 5 giây để tránh Rate Limit...");
-                        Thread.sleep(5000); 
-                    }
+                boolean success = false;
+                int retryCount = 0;
 
-                    String json = quizGenService.generateQuizJson(
-                            batch.textChunk,
-                            effectivePrompt,
-                            batch.askCount,
-                            settings
-                    );
-
-                    // LOGIC MỚI: Nếu AI trả về rỗng (do lỗi quá tải), bỏ qua batch này để không crash
-                    if (json == null || json.trim().equals("{}")) {
-                        System.err.println("⚠️ Batch " + i + " thất bại do AI không trả lời. Bỏ qua.");
-                        continue; 
-                    }
-
-                    JsonNode root = om.readTree(json);
-                    
-                    // (Logic lấy title và questions giữ nguyên)
-                    if (root.hasNonNull("quizTitle")) {
-                        String aiTitle = root.get("quizTitle").asText();
-                        if (!aiTitle.equalsIgnoreCase("Generated Quiz")) {
-                            quizTitle = aiTitle;
+                while (!success && retryCount < 2) {
+                    try {
+                        // CHIẾN THUẬT NÉ LỖI 429: 
+                        // Nghỉ ít nhất 13s giữa các request thành công.
+                        // Nếu bị lỗi và phải retry, nghỉ hẳn 62s để reset Quota.
+                        if (i > 0 || retryCount > 0) {
+                            long sleepTime = (retryCount > 0) ? 62000L : 13000L;  // Giới hạn RPM là 5 req/phút, tức là 1 req/12s. Nghỉ 13s để an toàn.
+                            System.out.println("zzZ Đang nghỉ " + (sleepTime / 1000) + "s để bảo vệ RPM...");
+                            Thread.sleep(sleepTime);
                         }
-                    }
-                    
-                    if (root.has("questions") && root.get("questions").isArray()) {
-                        for (JsonNode q : root.get("questions")) {
-                            allQuestions.add(q);
-                        }
-                    }
 
-                } catch (Exception e) {
-                    System.err.println("❌ Lỗi tại batch " + i + ": " + e.getMessage());
+                        String json = quizGenService.generateQuizJson(
+                                batch.textChunk,
+                                effectivePrompt,
+                                batch.askCount,
+                                settings
+                        );
+
+                        if (json != null && !json.trim().equals("{}")) {
+                            JsonNode root = om.readTree(json);
+                            
+                            // Cập nhật Title nếu AI gợi ý hay hơn
+                            if (root.hasNonNull("quizTitle")) {
+                                String aiTitle = root.get("quizTitle").asText();
+                                if (!aiTitle.equalsIgnoreCase("Generated Quiz")) {
+                                    quizTitle = aiTitle;
+                                }
+                            }
+
+                            // Gom câu hỏi từ batch này vào danh sách tổng
+                            if (root.has("questions") && root.get("questions").isArray()) {
+                                for (JsonNode q : root.get("questions")) {
+                                    allQuestions.add(q);
+                                }
+                                success = true; 
+                                System.out.println("✅ Batch " + (i + 1) + " thành công.");
+                            }
+                        }
+                    } catch (Exception e) {
+                        retryCount++;
+                        System.err.println("⚠️ Lỗi Batch " + (i + 1) + " (Lần thử " + retryCount + "): " + e.getMessage());
+                    }
                 }
             }
-            
-            // Nếu sau tất cả nỗ lực mà danh sách vẫn rỗng -> Throw lỗi để Frontend biết
+
+            // Kiểm tra nếu không có câu hỏi nào được tạo
             if (allQuestions.isEmpty()) {
-                return ResponseEntity.status(503).body(Map.of("error", "AI đang quá tải (Rate Limit). Vui lòng đợi 2 phút rồi thử lại."));
+                return ResponseEntity.status(503).body(Map.of("error", "AI đang bận, vui lòng thử lại sau 1 phút."));
             }
-            // 4. Cắt gọt nếu dư thừa
+
+            // Cắt bớt nếu dư (do AI đôi khi tạo dư câu hỏi)
             if (allQuestions.size() > numQuestions) {
                 allQuestions = allQuestions.subList(0, numQuestions);
             }
@@ -117,42 +129,25 @@ public class QuizGenController {
 
         } catch (Exception e) {
             e.printStackTrace();
-            return ResponseEntity.status(500).body(Map.of("error", e.getMessage()));
+            return ResponseEntity.status(500).body(Map.of("error", "Lỗi hệ thống: " + e.getMessage()));
         }
     }
 
-    // --- CÁC HÀM HỖ TRỢ MỚI ---
+    // --- CÁC HÀM HỖ TRỢ (Giữ nguyên logic của bạn) ---
 
-    // Class lưu thông tin 1 lần gọi
-    private static class BatchRequest {
-        String textChunk;
-        int askCount;
-
-        public BatchRequest(String textChunk, int askCount) {
-            this.textChunk = textChunk;
-            this.askCount = askCount;
-        }
-    }
-
-    // Hàm tính toán chia nhỏ công việc
     private List<BatchRequest> planBatches(List<String> textChunks, int totalWanted) {
         List<BatchRequest> batches = new ArrayList<>();
         int chunkCount = textChunks.size();
-
-        // Chia đều tổng số câu hỏi cho các đoạn văn bản
         int basePerTextChunk = totalWanted / chunkCount;
         int remainder = totalWanted % chunkCount;
 
         for (int i = 0; i < chunkCount; i++) {
-            // Số câu hỏi đoạn văn bản này PHẢI tạo
             int questionsForThisText = basePerTextChunk + (i < remainder ? 1 : 0);
-            
             if (questionsForThisText <= 0) continue;
 
             String text = textChunks.get(i);
             int remainingForThisText = questionsForThisText;
 
-            // Chia nhỏ tiếp thành các lần gọi <= 10 câu
             while (remainingForThisText > 0) {
                 int ask = Math.min(remainingForThisText, MAX_QUESTIONS_PER_BATCH);
                 batches.add(new BatchRequest(text, ask));
@@ -163,19 +158,21 @@ public class QuizGenController {
     }
 
     private String buildPromptFromSettings(AiQuizSettings s) {
-        String lang = (s.getLanguage() == null || s.getLanguage().equalsIgnoreCase("Auto"))
-                ? "vi" : s.getLanguage(); 
-
+        String lang = (s.getLanguage() == null || s.getLanguage().equalsIgnoreCase("Auto")) ? "vi" : s.getLanguage(); 
         String diff = (s.getDifficulty() == null) ? "Medium" : s.getDifficulty();
         String type = (s.getQuestionType() == null) ? "Multiple Choice" : s.getQuestionType();
-        String study = (s.getStudyMode() == null) ? "Quiz" : s.getStudyMode();
-        String extra = (s.getUserPrompt() == null) ? "" : s.getUserPrompt();
-
         return """
-        Ngôn ngữ đầu ra: %s.
-        Loại câu hỏi: %s. Mục tiêu sử dụng: %s.
-        Độ khó mục tiêu: %s (nếu 'Mixed' thì phân bổ hợp lý easy/medium/hard).
-        Yêu cầu tuỳ chỉnh: %s
-        """.formatted(lang, type, study, diff, extra).trim();
+        Ngôn ngữ: %s. Loại: %s. Độ khó: %s.
+        Yêu cầu bổ sung: %s
+        """.formatted(lang, type, diff, s.getUserPrompt() != null ? s.getUserPrompt() : "").trim();
+    }
+
+    private static class BatchRequest {
+        String textChunk;
+        int askCount;
+        public BatchRequest(String textChunk, int askCount) {
+            this.textChunk = textChunk;
+            this.askCount = askCount;
+        }
     }
 }
